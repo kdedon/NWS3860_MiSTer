@@ -1,0 +1,3 @@
+`verilator_config
+// the engine's write waiting for the memory port, which the bench waits for
+public_flat_rw -module "news_nwb225" -var "wq_v"
