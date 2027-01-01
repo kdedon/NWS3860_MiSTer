@@ -1,0 +1,4 @@
+`verilator_config
+// The vendored controller is linted upstream.
+lint_off -file "*obj/sdram/*"
+lint_off -file "*altddio_out.sv"
