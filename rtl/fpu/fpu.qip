@@ -1,0 +1,6 @@
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) r3010_early.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) r3010_mul.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) r3010_div.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) r3010_main.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) r3010_fgr.sv]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) r3010_fpu.sv]
