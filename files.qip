@@ -1,0 +1,88 @@
+# Core sources, packages first. sys/sys.qip adds rtl/pll.qip.
+# VHDL goes in as VHDL_FILE; NWS3860.qsf sets VHDL 2008.
+# R3000 and R3010
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_decode.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_regfile.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_alu.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_shift.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_mem.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_muldiv.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_cp0.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/ce_ram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/ce_lutram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_mmu.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_cache.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_caches.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_wbuf.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_biu.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_cpu.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_throttle.sv
+set_global_assignment -name QIP_FILE rtl/fpu/fpu.qip
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu/r3000_r3010.sv
+# 68030; its includes are found through SEARCH_PATH
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_alu.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_muldiv.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_regfile.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_mmu.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_cache.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_bus.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_memsys.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_core.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/m68k/ap030_top.v
+# Memory: clock-enable port, SDRAM port, stock controller
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/mem/r3000_bus_ce.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/mem/r3000_sdram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/vendor/sdram/sdram.sv
+# Serial and Ethernet chips
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/vendor/k8000/z8030_scc_channel.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/dec/kmin_scc.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/dec/kmin_lance.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/dec/ddr_arb.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_ddr_guard.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/dec/kmin_scsi_ddr.sv
+# NWS-3860
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/n38_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_sync.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_dpram8.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_hid.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_sound.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_rtc62421.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_dmac0266.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_cxd1180.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_disk.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_tape.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_cdda.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_mix.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_ddr_share.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_fdc.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_nwb512.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_rot512.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_fbscan.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_ramdac.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_nwb225.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_qpdm.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_vtiming.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_swap.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_cswap.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_cmap.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_fbpal.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_monofb.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_fgshare.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_fbsel.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_border_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_fbsize.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/n38_cpu_io.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/n38_iop_cpu.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/n38_iop_io.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/n38_core.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/n38_mem.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_net.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/n38_top.sv
+# Pixel clock
+set_global_assignment -name VERILOG_FILE rtl/pll/pll_vid.v
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/news/news_pixclk.sv
+set_instance_assignment -name PLL_COMPENSATION_MODE DIRECT -to "*pll_pix*|altera_pll:altera_pll_i*|*"
+# Shell
+set_global_assignment -name SYSTEMVERILOG_FILE NWS3860.sv
+set_global_assignment -name SDC_FILE NWS3860.sdc

@@ -1,0 +1,58 @@
+# Registers that are 1 by design. post_map.py fails on any other stuck at VCC.
+# Names as in the map report, without emu:emu|; [a,b..c] lists bits, * matches anything.
+# A flag that is only ever set needs a reset, not a line here.
+
+sw1[6,7]                                                    # switches tied high
+news_fbsel:fbsel|base[28,29]                                # frame buffer base address
+n38_top:u_top|n38_core:u_core|news_nwb225:u_fbc|fg_addr[20..26]                            # font base address
+n38_top:u_top|n38_core:u_core|news_nwb225:u_fbc|news_fbscan:u_scan|ddr_addr[20,25,26]      # frame base address
+n38_top:u_top|n38_core:u_core|news_nwb225:u_fbc|mask_r[0]                                  # ~(16'hFFFE << n)
+n38_top:u_top|n38_core:u_core|news_nwb225:u_fbc|mask_l[15]                                 # 16'hFFFF << n
+n38_top:u_top|n38_core:u_core|news_nwb225:u_fbc|ddr_arb:u_arb|k_cmd[100,105,106]           # address bits of the bases
+n38_top:u_top|n38_core:u_core|news_nwb225:u_fbc|ddr_arb:u_arb|o_pay[100,105,106]           # address bits of the bases
+n38_top:u_top|ddr_arb:u_ddr|k_cmd[105,106]                                                 # address bits of the bases
+n38_top:u_top|ddr_arb:u_ddr|o_pay[105,106]                                                 # address bits of the bases
+n38_top:u_top|news_ddr_share:u_share|g_out.k_cmd[97,98]                                    # address bits of the bases
+n38_top:u_top|news_ddr_share:u_share|g_out.o_cmd[97,98]                                    # address bits of the bases
+n38_top:u_top|n38_core:u_core|news_nwb512:u_fb|l_addr[21..26]                              # A_FRAME
+n38_top:u_top|n38_core:u_core|news_nwb512:u_fb|fg_addr[21..26]                             # A_FRAME, A_FONT
+n38_top:u_top|n38_core:u_core|news_nwb512:u_fb|r_vtot[0,3,10]                              # raster table
+n38_top:u_top|n38_core:u_core|news_nwb512:u_fb|r_vse[2]                                    # raster table
+n38_top:u_top|n38_core:u_core|news_nwb512:u_fb|r_vss[0]                                    # raster table
+n38_top:u_top|n38_core:u_core|news_nwb512:u_fb|r_htot[0,10]                                # raster table
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|c_dcd_n[0]                                    # tied pin
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|c_cts_n[0]                                    # tied pin
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|c_rxd[0]                                      # tied pin
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|z8030_scc_channel:u_ch*|sync_pin              # /SYNC tied high
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|z8030_scc_channel:u_cha|dcd_sync1             # tied DCD
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|z8030_scc_channel:u_cha|dcd_live              # tied DCD
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|z8030_scc_channel:u_ch*|rs_res[0][1,2]        # residue 011 without SDLC
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|z8030_scc_channel:u_ch*|rs_res[1][1,2]        # residue 011 without SDLC
+n38_top:u_top|n38_core:u_core|kmin_scc:u_scc|z8030_scc_channel:u_ch*|rx_res_vis[1,2]       # residue 011 without SDLC
+n38_top:u_top|n38_core:u_core|r3000_r3010:u_r3000|r3000_cpu:u_cpu|e_dcode[3]               # decode codes are 8..11
+n38_top:u_top|n38_core:u_core|r3000_r3010:u_r3000|r3000_cpu:u_cpu|exc_vec[31]              # vectors are 8xxx/Bxxx
+n38_top:u_top|n38_core:u_core|n38_iop_cpu:u_iop|ap030_top:u_cpu|ap030_memsys:memsys|ap030_mmu:mmu|w_wdata[3]   # descriptor U bit
+n38_top:u_top|r3000_sdram:u_sdram|sdram:u_ctrl|cas_addr[10]                                # auto-precharge, copy port unused
+
+# framework
+vga_out:vga_out|pr_1r[15]                                   # 32768 offset
+vga_out:vga_scaler_out|pr_1r[15]                            # 32768 offset
+osd:vga_osd|ordout1[21]                                     # OSD_COLOR
+osd:hdmi_osd|ordout1[21]                                    # OSD_COLOR
+scanlines:VGA_scanlines|ce1                                 # pixel enable tied high
+scanlines:VGA_scanlines|ce2                                 # pixel enable tied high
+scanlines:VGA_scanlines|ce_out                              # pixel enable tied high
+video_freak:video_freak|ovde                                # no crop
+video_freak:video_freak|vde                                 # no crop
+ascal:ascal|i_iauto                                         # iauto tied
+ascal:ascal|o_run                                           # run tied
+ascal:ascal|i_pce                                           # pixel enable tied high
+ascal:ascal|i_format[0]                                     # default format "01"
+ascal:ascal|i_head[104,112,120]                             # fixed header fields
+ascal:ascal|avl_i_offset0[29]                               # RAMBASE
+ascal:ascal|avl_i_offset1[29]                               # RAMBASE
+mcp23009:mcp23009|i2c:i2c|SD[19,28,30,31]                   # I2C frame bits
+mcp23009:mcp23009|i2c:i2c|len                               # I2C_WLEN
+hps_io:hps_io|video_calc:video_calc|pcnt[0]                 # pixel enable tied high: 1 pixel repeat
+hps_io:hps_io|video_calc:video_calc|vid_pixrep[0]           # the same
+news_ddr_guard:ddr_guard|ka[25,26]                                   # copy of a client address: every client sets these window bits
