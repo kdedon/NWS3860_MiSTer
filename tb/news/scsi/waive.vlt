@@ -1,0 +1,9 @@
+`verilator_config
+// register bits and port bits that the subset does not use
+lint_off -rule PINCONNECTEMPTY -file "*/rtl/news/news_disk.sv"
+lint_off -rule UNUSEDSIGNAL -file "*/rtl/news/news_disk.sv" -match "*img_size*"
+lint_off -rule UNUSEDSIGNAL -file "*/rtl/news/news_disk.sv" -match "*sd_buff_addr*"
+lint_off -rule UNUSEDSIGNAL -file "*/rtl/news/news_disk.sv" -match "*b1*"
+lint_off -rule UNUSEDSIGNAL -file "*/rtl/news/news_fdc.sv" -match "*img_size*"
+lint_off -rule UNUSEDSIGNAL -file "*/rtl/news/news_fdc.sv" -match "*sd_buff_addr*"
+lint_off -rule UNUSEDSIGNAL -file "*tb_scsi.sv"
