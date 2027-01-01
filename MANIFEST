@@ -1,0 +1,211 @@
+Files of this repository that come from elsewhere, and the inputs that the
+CPU tests fetch. Every other file is this core's own (GPL-3.0-or-later,
+LICENSE). Local changes in copied code are marked "nws3860:" in the file,
+and each changed file of another author says so, with the date, at its top.
+
+Format: path  commit  local changes
+
+== Template_MiSTer, GPL-2.0-or-later (some files GPL-3.0-or-later)
+   https://github.com/MiSTer-devel/Template_MiSTer
+sys/                                76dd8f5  none (SYS_VERSION), except these three:
+sys/ascal.vhd                       76dd8f5  core palette of 512 entries (pal2_a, pal2_mem);
+     columns 1280 and up take entries 256-511 (o_palx, pal_hi); dated notice
+sys/emu_ports.vh                    76dd8f5  FB_PAL_ADDR 9 bits; dated notice
+sys/sys_top.v                       76dd8f5  OHRES 2560; 9-bit palette address; dated notice
+NWS3860.sv                          76dd8f5  the core's shell, from Template.sv; its GPL notice kept
+
+== AP68030 by Adam Polkosnik, GPL-2.0-or-later (rtl/m68k/LICENSE)
+   https://github.com/MiSTer-devel/Falcon_MiSTer rtl/AP68030/rtl
+   (upstream https://github.com/apolkosnik/AP68030 31a229e)
+rtl/m68k/ap030_alu.v                55f6a48  none
+rtl/m68k/ap030_bus.v                55f6a48  falling-edge registers on posedge with the clock enable ce_f
+rtl/m68k/ap030_cache.v              55f6a48  tags in MLAB; data array in four ce_ram; AP030_NO_DCACHE leaves the data cache out
+rtl/m68k/ap030_core.v               55f6a48  falling-edge registers on posedge with ce_f
+rtl/m68k/ap030_defs.svh             55f6a48  none
+rtl/m68k/ap030_memsys.v             55f6a48  none
+rtl/m68k/ap030_mmu.v                55f6a48  AP030_ATC_ENTRIES sets the ATC size, default 22
+rtl/m68k/ap030_muldiv.v             55f6a48  none
+rtl/m68k/ap030_regfile.v            55f6a48  none
+rtl/m68k/ap030_top.v                55f6a48  ce_f is an input
+rtl/m68k/core/ap030_decode.vh       55f6a48  coprocessor interface only with AP030_COPROC; else F-line exception
+rtl/m68k/core/ap030_exec_a.vh       55f6a48  AP030_COPROC
+rtl/m68k/core/ap030_exec_b.vh       55f6a48  none
+rtl/m68k/core/ap030_exec_c.vh       55f6a48  AP030_COPROC
+rtl/m68k/core/ap030_exec.vh         55f6a48  none
+rtl/m68k/core/ap030_frame.vh        55f6a48  none
+rtl/m68k/core/ap030_funcs.vh        55f6a48  none
+rtl/m68k/core/ap030_states.vh       55f6a48  none
+rtl/m68k/core/ap030_tasks.vh        55f6a48  none
+rtl/m68k/LICENSE                    55f6a48  none
+
+== SDRAM controller by Sorgelig, with parts from the hamsterworks Simple
+   SDRAM Controller and burst reading by furrtek; GPL-3.0-or-later
+   https://github.com/MiSTer-devel/NeoGeo_MiSTer rtl/mem/sdram.sv
+rtl/vendor/sdram/sdram.sv           227d4f4  none
+
+== Z8030 SCC channel, k8000, GPL-2.0-or-later
+   https://github.com/kdedon/k8000 rtl/k8030_scc/z8030_scc_channel.sv
+rtl/vendor/k8000/z8030_scc_channel.sv  22037a71  a clock enable input ce; parameter ASYNC_ONLY
+     (SDLC, byte and external sync, DPLL and CRCs left out). Kept here, not
+     sent upstream.
+
+== DECStation_MiSTer, GPL-3.0-or-later, same author
+   https://github.com/kdedon/DECStation_MiSTer
+   Copied before that repository's first public commit; each entry is
+   compared with public 181dfb2. "license lines": the SPDX and origin lines
+   at the top of the file. "older": what 181dfb2 has that the copy lacks.
+rtl/cpu/ce_lutram.sv                181dfb2  license lines; a comment (nws3860:)
+rtl/cpu/ce_ram.sv                   181dfb2  license lines
+rtl/cpu/r3000_alu.sv                181dfb2  license lines
+rtl/cpu/r3000_biu.sv                181dfb2  license lines; the word asked for is held (got_q) and written to the
+     result register at the last ack
+rtl/cpu/r3000_cache.sv              181dfb2  license lines; US spelling
+rtl/cpu/r3000_caches.sv             181dfb2  license lines
+rtl/cpu/r3000_cp0.sv                181dfb2  license lines
+rtl/cpu/r3000_cpu.sv                181dfb2  license lines; US spelling; older: 181dfb2 adds the
+     branch-target color table, registered forwarding compares and cp1_w_lwc1
+rtl/cpu/r3000_decode.sv             181dfb2  license lines; a comment
+rtl/cpu/r3000_mem.sv                181dfb2  license lines
+rtl/cpu/r3000_mmu.sv                181dfb2  license lines; older: 181dfb2 registers the TLB write
+rtl/cpu/r3000_muldiv.sv             181dfb2  license lines
+rtl/cpu/r3000_pkg.sv                181dfb2  license lines
+rtl/cpu/r3000_r3010.sv              181dfb2  license lines; header comment; older: 181dfb2 adds cp1_w_lwc1
+rtl/cpu/r3000_regfile.sv            181dfb2  license lines
+rtl/cpu/r3000_shift.sv              181dfb2  license lines
+rtl/cpu/r3000_throttle.sv           181dfb2  license lines
+rtl/cpu/r3000_wbuf.sv               181dfb2  license lines; header comment
+rtl/cpu/sources.mk                  181dfb2  none
+rtl/dec/ddr_arb.sv                  181dfb2  from rtl/fit/ddr_arb.sv; license lines
+rtl/dec/kmin_lance.sv               181dfb2  from rtl/kmin/kmin_lance.sv; license lines; the next
+     descriptor read ahead (E_TXN), BABL, STOP drops the frame being received
+rtl/dec/kmin_scc.sv                 181dfb2  from rtl/kmin/kmin_scc.sv; license lines; the
+     channels' write queue, /DS strobes, WR2 and WR9 where they land, the WR9 reset hold;
+     older: 181dfb2 adds WR7' and extended read
+rtl/dec/kmin_scsi_ddr.sv            181dfb2  from rtl/kmin/kmin_scsi_ddr.sv; license lines; error replies (bad)
+rtl/fpu/fpu.qip                     181dfb2  none
+rtl/fpu/r3010_div.sv                181dfb2  license lines
+rtl/fpu/r3010_early.sv              181dfb2  license lines
+rtl/fpu/r3010_fgr.sv                181dfb2  license lines
+rtl/fpu/r3010_fpu.sv                181dfb2  license lines; src_dbl to r3010_main (nws3860:); older: 181dfb2
+     adds cp1_w_lwc1 and reworks the not-ready mask
+rtl/fpu/r3010_main.sv               181dfb2  license lines
+rtl/fpu/r3010_mul.sv                181dfb2  license lines
+rtl/fpu/sources.mk                  181dfb2  none
+rtl/mem/r3000_bus_ce.sv             181dfb2  license lines; header comment
+rtl/mem/r3000_sdram.sv              181dfb2  license lines
+tb/common/altddio_out.sv            181dfb2  none
+tb/common/sdram_model.sv            181dfb2  older: 181dfb2 adds +fault
+tb/common/sdram_sim.patch           181dfb2  none
+tb/cpu/Makefile                     181dfb2  older: 181dfb2 adds RR and DCB
+tb/cpu/aorand.cpp                   181dfb2  full BSD-2 text
+tb/cpu/aorand.h                     181dfb2  none
+tb/cpu/fplat.py                     181dfb2  none
+tb/cpu/gate.sh                      181dfb2  parts for files not in this tree removed; fpu_int3 added; SCC path rtl/dec
+tb/cpu/lint.vlt                     181dfb2  none
+tb/cpu/lutram/altdpram.sv           181dfb2  none
+tb/cpu/lutram/run.sh                181dfb2  none
+tb/cpu/lutram/synthesis.sv          181dfb2  none
+tb/cpu/lutram/tb_lutram.sv          181dfb2  US spelling
+tb/cpu/pstime.py                    181dfb2  none
+tb/cpu/tb_main.cpp                  181dfb2  48 MHz default; 20 MHz in the clock table; older: 181dfb2 adds
+     --mark-pc and --wr-min/--rd-min
+tb/cpu/tb_sys.sv                    181dfb2  header comment; older: 181dfb2 adds the board's minimum memory times
+tb/fpu/Makefile                     181dfb2  none
+tb/fpu/fetch_berkeley.sh            181dfb2  none
+tb/fpu/ladder.sh                    181dfb2  none
+tb/fpu/lint.vlt                     181dfb2  none
+tb/fpu/r3010_ref.c                  181dfb2  none
+tb/fpu/r3010_ref.h                  181dfb2  none
+tb/fpu/tb_main.cpp                  181dfb2  older: 181dfb2 drives cp1_w_lwc1
+tb/sdram/Makefile                   181dfb2  none
+tb/sdram/lint.vlt                   181dfb2  none
+tb/sdram/tb_sdram.sv                181dfb2  a comment
+tests/cpu/Makefile                  181dfb2  none
+tests/cpu/crt0.S                    181dfb2  none
+tests/cpu/link.ld                   181dfb2  none
+tests/cpu/r3k_test.inc              181dfb2  none
+tests/cpu/run_tests.sh              181dfb2  none
+tests/cpu/src/alu.S                 181dfb2  none
+tests/cpu/src/bev.S                 181dfb2  none
+tests/cpu/src/branch.S              181dfb2  none
+tests/cpu/src/buserr.S              181dfb2  none
+tests/cpu/src/cache.S               181dfb2  none
+tests/cpu/src/cachefill.S           181dfb2  none
+tests/cpu/src/cachereplay.S         181dfb2  US spelling
+tests/cpu/src/cachesize.S           181dfb2  none
+tests/cpu/src/color.S              181dfb2  renamed, US spelling
+tests/cpu/src/cp0cf.S               181dfb2  none
+tests/cpu/src/cpi.S                 181dfb2  none
+tests/cpu/src/cpuid.S               181dfb2  none
+tests/cpu/src/exc.S                 181dfb2  none
+tests/cpu/src/fplat.S               181dfb2  none
+tests/cpu/src/fpu.S                 181dfb2  none
+tests/cpu/src/fpuint3.S             181dfb2  none
+tests/cpu/src/fpuirq.S              181dfb2  none
+tests/cpu/src/fputrap.S             181dfb2  none
+tests/cpu/src/ibeds.S               181dfb2  none
+tests/cpu/src/irq.S                 181dfb2  none
+tests/cpu/src/irqbd.S               181dfb2  none
+tests/cpu/src/irqrand.S             181dfb2  none
+tests/cpu/src/irqrfe.S              181dfb2  none
+tests/cpu/src/kuie.S                181dfb2  none
+tests/cpu/src/loaddelay.S           181dfb2  none
+tests/cpu/src/memtest.S             181dfb2  none
+tests/cpu/src/muldiv.S              181dfb2  none
+tests/cpu/src/pstime.S              181dfb2  none
+tests/cpu/src/pwsinval.S            181dfb2  none
+tests/cpu/src/random.S              181dfb2  none
+tests/cpu/src/refill.S              181dfb2  none
+tests/cpu/src/tlb.S                 181dfb2  none
+tests/cpu/src/tlbifr.S              181dfb2  none
+tests/cpu/src/tlbts.S               181dfb2  none
+tests/cpu/src/tlbtsd.S              181dfb2  none
+tests/cpu/src/tlbtsf.S              181dfb2  none
+tests/cpu/src/tlbvec.S              181dfb2  none
+tests/cpu/src/ujump.S               181dfb2  none
+tests/cpu/src/wbdepth.S             181dfb2  none
+tests/cpu/src/wbflush.S             181dfb2  none
+tests/cpu/src/wbpass.S              181dfb2  none
+tools/build_gxemul.sh               181dfb2  none
+tools/env.sh                        181dfb2  none
+tools/iss/Makefile                  181dfb2  none
+tools/iss/main.cpp                  181dfb2  none
+tools/iss/r3k_iss.cpp               181dfb2  full BSD-3 notice
+tools/iss/r3k_iss.h                 181dfb2  none
+tools/iss/sysbus.h                  181dfb2  none
+tools/patches/gxemul-r3ktest.patch  181dfb2  none
+tools/setup_toolchain.sh            181dfb2  none
+tools/tracecmp.py                   181dfb2  none
+rtl/news/news_net.sv                181dfb2  from rtl/fit/net_ring.sv; rewritten for the NWS3860 ring
+rtl/pll.v, rtl/pll/pll_0002.v       181dfb2  Quartus altera_pll output, regenerated: one output, 100 MHz
+rtl/pll.qip, rtl/pll/pll_0002.qip   181dfb2  none
+
+== Code that follows other work, without copying it
+rtl/cpu                 pipeline skeleton, global stall, forwarding and exception
+                        commit after PSX_MiSTer rtl/cpu.vhd by Robert Peip,
+                        GPL-2 (repo LICENSE), https://github.com/MiSTer-devel/PSX_MiSTer cd17b5a
+tb/cpu/aorand.cpp       random test generators ported from the aoR3000 tester
+                        by Aleksander Osman, BSD-2-Clause (notice in the file),
+                        https://github.com/alfikpl/aoR3000 b459a23
+tools/iss               cache, TLB and exception semantics after MAME's
+                        src/devices/cpu/mips/mips1.cpp, BSD-3-Clause, copyright
+                        Aaron Giles, Patrick Mackinlay (notice in the file),
+                        https://github.com/mamedev/mame
+
+== Fetched into tools/cache by setup_toolchain.sh, build_gxemul.sh and
+   tb/fpu/fetch_berkeley.sh, not committed
+mipsel cross toolchain, GPL-3: Ubuntu noble debs, sha256 sums in setup_toolchain.sh
+  binutils-mipsel-linux-gnu      2.42-2ubuntu1cross5
+  gcc-13-mipsel-linux-gnu        13.3.0-6ubuntu2~24.04cross1
+  cpp-13-mipsel-linux-gnu        13.3.0-6ubuntu2~24.04cross1
+  gcc-13-mipsel-linux-gnu-base   13.3.0-6ubuntu2~24.04cross1
+  libgcc-13-dev-mipsel-cross     13.3.0-6ubuntu2~24.04cross1
+Berkeley SoftFloat 3e, BSD-3-Clause, linked into r3kiss and the tb/fpu reference
+  https://github.com/ucb-bar/berkeley-softfloat-3 7ba7965, specialization 8086-SSE,
+  softfloat_detectTininess = tininess_beforeRounding
+Berkeley TestFloat 3e, BSD-3-Clause, for the tb/fpu bench
+  https://github.com/ucb-bar/berkeley-testfloat-3 a9c849f
+GXemul 1.0.36, BSD-3-Clause, https://github.com/rpajarola/gxemul 05353cc
+  local patch tools/patches/gxemul-r3ktest.patch: r3ktest bare-metal machine,
+  GXEMUL_R3KTRACE step trace, GXEMUL_ICOUNT_HZ, R3000 DIV results, IBE on
+  fetch, RFE keeps KUo/IEo, MFC0/MTC0 CpU in user mode
