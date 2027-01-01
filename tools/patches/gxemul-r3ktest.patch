@@ -1,0 +1,655 @@
+diff --git a/src/core/emul.c b/src/core/emul.c
+index b3dab63..8329ccb 100644
+--- a/src/core/emul.c
++++ b/src/core/emul.c
+@@ -1115,3 +1115,30 @@ void emul_run(struct emul *emul)
+ }
+ 
+ 
++
++
++/*
++ *  emul_time_usec():
++ *
++ *  Host wall-clock time in microseconds, or, when GXEMUL_ICOUNT_HZ is set,
++ *  a time derived from the first CPU's instruction count (that many
++ *  instructions per emulated second, from a fixed epoch), so that runs
++ *  are repeatable.
++ */
++struct cpu *emul_icount_cpu = NULL;
++
++int64_t emul_time_usec(void)
++{
++	static int64_t hz = -1;
++	struct timeval tv;
++
++	if (hz < 0) {
++		const char *e = getenv("GXEMUL_ICOUNT_HZ");
++		hz = e != NULL ? atoll(e) : 0;
++	}
++	if (hz > 0 && emul_icount_cpu != NULL)
++		return (int64_t) 1500000000 * 1000000 +
++		    (int64_t) (emul_icount_cpu->ninstrs * 1000000 / hz);
++	gettimeofday(&tv, NULL);
++	return (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
++}
+diff --git a/src/core/main.c b/src/core/main.c
+index 010aede..2fd0050 100644
+--- a/src/core/main.c
++++ b/src/core/main.c
+@@ -391,7 +391,7 @@ int get_cmd_args(int argc, char *argv[], struct emul *emul,
+ 			machine_specific_options_used = true;
+ 			break;
+ 		case 'i':
+-			m->instruction_trace = 1;
++			m->instruction_trace = getenv("GXEMUL_R3KTRACE") != NULL ? 2 : 1;
+ 			machine_specific_options_used = true;
+ 			break;
+ 		case 'J':
+diff --git a/src/cpus/cpu.c b/src/cpus/cpu.c
+index a62d413..d0e7b00 100644
+--- a/src/cpus/cpu.c
++++ b/src/cpus/cpu.c
+@@ -36,6 +36,7 @@
+ #endif
+ #include <string.h>
+ 
++#include "emul.h"
+ #include "cpu.h"
+ #include "machine.h"
+ #include "memory.h"
+@@ -144,6 +145,8 @@ struct cpu *cpu_new(struct memory *mem, struct machine *machine,
+ 		    "cpu_new()! Assuming 0x%16llx", (long long)cpu->vaddr_mask);
+ 	}
+ 
++	if (emul_icount_cpu == NULL)
++		emul_icount_cpu = cpu;
+ 	return cpu;
+ }
+ 
+diff --git a/src/cpus/cpu_dyntrans.c b/src/cpus/cpu_dyntrans.c
+index 4bce843..3a31a1b 100644
+--- a/src/cpus/cpu_dyntrans.c
++++ b/src/cpus/cpu_dyntrans.c
+@@ -177,6 +177,9 @@ static void gather_statistics(struct cpu *cpu)
+ int DYNTRANS_RUN_INSTR_DEF(struct cpu *cpu)
+ {
+ 	MODE_uint_t cached_pc;
++#ifdef DYNTRANS_MIPS
++	bool r3k_stepped = false;
++#endif
+ 	int low_pc, n_instrs;
+ 
+ 	/*  Ugly... fix this some day.  */
+@@ -288,11 +291,17 @@ int DYNTRANS_RUN_INSTR_DEF(struct cpu *cpu)
+ 		 *  Single-step:
+ 		 */
+ 		struct DYNTRANS_IC *ic = cpu->cd.DYNTRANS_ARCH.next_ic;
++#ifdef DYNTRANS_MIPS
++		if (cpu->machine->instruction_trace == 2) {
++			r3ktrace_step(cpu, 0);
++			r3k_stepped = true;
++		}
++#endif
+ 		if (cpu->machine->register_dump) {
+ 			printf("\n");
+ 			cpu_register_dump(cpu->machine, cpu, 1, 0x1);
+ 		}
+-		if (single_step || cpu->machine->instruction_trace) {
++		if (single_step || cpu->machine->instruction_trace == 1) {
+ 			/*  TODO/Note: This must be large enough to hold
+ 			    any instruction for any ISA:  */
+ 			unsigned char instr[1 <<
+@@ -466,6 +475,9 @@ int DYNTRANS_RUN_INSTR_DEF(struct cpu *cpu)
+ 	}
+ 
+ #ifdef DYNTRANS_MIPS
++	if (r3k_stepped)
++		r3ktrace_step(cpu, 1);
++
+ 	/*  Update the count register (on everything except EXC3K):  */
+ 	if (cpu->cd.mips.cpu_type.exc_model != EXC3K) {
+ 		uint32_t old;
+diff --git a/src/cpus/cpu_mips.c b/src/cpus/cpu_mips.c
+index 6448dc8..14fb651 100644
+--- a/src/cpus/cpu_mips.c
++++ b/src/cpus/cpu_mips.c
+@@ -2142,3 +2142,199 @@ void mips_cpu_exception(struct cpu *cpu, int exccode, int tlb, uint64_t vaddr,
+ 
+ #include "tmp_mips_tail.c"
+ 
++
++
++/*
++ *  r3ktrace: machine-readable per-step trace for lockstep comparison
++ *  (enabled by -i with GXEMUL_R3KTRACE=<file>; "-" = stdout).
++ *
++ *  One line per dyntrans step, which on MIPS is one instruction, or a
++ *  branch together with its delay slot ("D:" gives the second word):
++ *
++ *	<n> <pc> <insn> [D:<insn2>] [EXC=<code>|IRQ] r<i>=<v>.. hi= lo=
++ *	    c0r<i>=<v>.. f<i>=<v>.. fcr31=<v> tlb<i>=<hi>/<lo> st[<va>]=<v>/<size>
++ *	    ld[<va>]/<size>
++ *
++ *  Register fields are the state that changed; memory fields are decoded
++ *  from the instruction and the state before it.
++ */
++struct r3k_state {
++	uint32_t pc, gpr[32], hi, lo, c0[16], fpr[32], fcsr;
++	uint32_t tlbhi[64], tlblo[64];
++};
++static FILE *r3k_fp;
++static struct r3k_state r3k_prev, r3k_pre;
++static int r3k_prev_valid;
++static uint64_t r3k_n;
++static uint32_t r3k_insn[2];
++static int r3k_has_ds;
++
++static void r3k_snap(struct cpu *cpu, struct r3k_state *s)
++{
++	struct mips_coproc *c0 = cpu->cd.mips.coproc[0];
++	struct mips_coproc *c1 = cpu->cd.mips.coproc[1];
++	int i;
++
++	s->pc = cpu->pc;
++	for (i = 0; i < 32; i++)
++		s->gpr[i] = cpu->cd.mips.gpr[i];
++	s->hi = cpu->cd.mips.hi;
++	s->lo = cpu->cd.mips.lo;
++	for (i = 0; i < 16; i++)
++		s->c0[i] = c0->reg[i];
++	for (i = 0; i < 32; i++)
++		s->fpr[i] = c1 != NULL ? c1->reg[i] : 0;
++	s->fcsr = c1 != NULL ? c1->fcr[MIPS_FPU_FCSR] : 0;
++	for (i = 0; i < 64 && i < c0->nr_of_tlbs; i++) {
++		s->tlbhi[i] = c0->tlbs[i].hi;
++		s->tlblo[i] = c0->tlbs[i].lo0;
++	}
++}
++
++static void r3k_diff(const struct r3k_state *a, const struct r3k_state *b)
++{
++	int i;
++
++	for (i = 1; i < 32; i++)
++		if (a->gpr[i] != b->gpr[i])
++			fprintf(r3k_fp, " r%d=%08x", i, b->gpr[i]);
++	if (a->hi != b->hi)
++		fprintf(r3k_fp, " hi=%08x", b->hi);
++	if (a->lo != b->lo)
++		fprintf(r3k_fp, " lo=%08x", b->lo);
++	for (i = 0; i < 16; i++)
++		if (a->c0[i] != b->c0[i] && i != COP0_RANDOM)
++			fprintf(r3k_fp, " c0r%d=%08x", i, b->c0[i]);
++	for (i = 0; i < 32; i++)
++		if (a->fpr[i] != b->fpr[i])
++			fprintf(r3k_fp, " f%d=%08x", i, b->fpr[i]);
++	if (a->fcsr != b->fcsr)
++		fprintf(r3k_fp, " fcr31=%08x", b->fcsr);
++	for (i = 0; i < 64; i++)
++		if (a->tlbhi[i] != b->tlbhi[i] || a->tlblo[i] != b->tlblo[i])
++			fprintf(r3k_fp, " tlb%d=%08x/%08x", i, b->tlbhi[i],
++			    b->tlblo[i]);
++}
++
++static void r3k_memop(const struct r3k_state *s, uint32_t iw)
++{
++	int op = iw >> 26, rs = (iw >> 21) & 31, rt = (iw >> 16) & 31;
++	uint32_t va = s->gpr[rs] + (uint32_t)(int32_t)(int16_t) iw;
++	static const int size[64] = { [0x20] = 1, [0x21] = 2, [0x22] = 4,
++	    [0x23] = 4, [0x24] = 1, [0x25] = 2, [0x26] = 4, [0x28] = 1,
++	    [0x29] = 2, [0x2a] = 4, [0x2b] = 4, [0x2e] = 4, [0x31] = 4,
++	    [0x39] = 4 };
++
++	if (size[op] == 0)
++		return;
++	if (op >= 0x28 && op != 0x31)
++		fprintf(r3k_fp, " st[%08x]=%08x/%d", va,
++		    op == 0x39 ? s->fpr[rt] : s->gpr[rt], size[op]);
++	else
++		fprintf(r3k_fp, " ld[%08x]/%d", va, size[op]);
++}
++
++static int r3k_is_branch(const unsigned char *ib)
++{
++	uint32_t iw = ib[0] | ib[1] << 8 | ib[2] << 16 | (uint32_t) ib[3] << 24;
++	int op = iw >> 26;
++
++	if (op == 0)
++		return (iw & 0x3e) == 0x08;		/*  jr, jalr  */
++	if (op >= 1 && op <= 7)
++		return 1;
++	if (op >= 0x10 && op <= 0x13)
++		return ((iw >> 21) & 31) == 8;		/*  bcz  */
++	return 0;
++}
++
++static int r3k_is_vector(uint32_t pc)
++{
++	return pc == 0x80000000 || pc == 0x80000080 ||
++	    pc == 0xbfc00100 || pc == 0xbfc00180;
++}
++
++void r3ktrace_step(struct cpu *cpu, int after)
++{
++	unsigned char ib[4];
++
++	if (r3k_fp == NULL) {
++		const char *f = getenv("GXEMUL_R3KTRACE");
++		if (f == NULL)
++			return;
++		r3k_fp = strcmp(f, "-") == 0 ? stdout : fopen(f, "w");
++		if (r3k_fp == NULL) {
++			perror(f);
++			exit(3);
++		}
++	}
++
++	if (!after) {
++		r3k_snap(cpu, &r3k_pre);
++		/*  An interrupt was taken at the top of run_instr:  */
++		if (r3k_prev_valid && r3k_pre.pc != r3k_prev.pc) {
++			fprintf(r3k_fp, "%8llu %08x -------- IRQ",
++			    (unsigned long long) r3k_n++, r3k_prev.pc);
++			r3k_diff(&r3k_prev, &r3k_pre);
++			fputc('\n', r3k_fp);
++		}
++		r3k_insn[0] = r3k_insn[1] = 0;
++		r3k_has_ds = 0;
++		if (cpu->memory_rw(cpu, cpu->mem, cpu->pc, ib, 4, MEM_READ,
++		    CACHE_INSTRUCTION | NO_EXCEPTIONS))
++			r3k_insn[0] = ib[0] | ib[1] << 8 | ib[2] << 16 |
++			    (uint32_t) ib[3] << 24;
++		if ((r3k_has_ds = r3k_is_branch(ib)) &&
++		    cpu->memory_rw(cpu, cpu->mem, cpu->pc + 4, ib, 4,
++		    MEM_READ, CACHE_INSTRUCTION | NO_EXCEPTIONS))
++			r3k_insn[1] = ib[0] | ib[1] << 8 | ib[2] << 16 |
++			    (uint32_t) ib[3] << 24;
++		return;
++	}
++
++	r3k_snap(cpu, &r3k_prev);
++	r3k_prev_valid = 1;
++	fprintf(r3k_fp, "%8llu %08x %08x", (unsigned long long) r3k_n++,
++	    r3k_pre.pc, r3k_insn[0]);
++	if (r3k_has_ds)
++		fprintf(r3k_fp, " D:%08x", r3k_insn[1]);
++	if (r3k_is_vector(r3k_prev.pc) &&
++	    (r3k_prev.c0[COP0_EPC] != r3k_pre.c0[COP0_EPC] ||
++	    (r3k_prev.c0[COP0_STATUS] & 0x3f) !=
++	    (r3k_pre.c0[COP0_STATUS] & 0x3f) ||
++	    (r3k_prev.c0[COP0_CAUSE] & 0x7c) != (r3k_pre.c0[COP0_CAUSE] & 0x7c)))
++		fprintf(r3k_fp, " EXC=%d", (r3k_prev.c0[COP0_CAUSE] >> 2) & 31);
++	r3k_diff(&r3k_pre, &r3k_prev);
++	r3k_memop(&r3k_pre, r3k_insn[0]);
++	if (r3k_has_ds)
++		r3k_memop(&r3k_pre, r3k_insn[1]);
++	fputc('\n', r3k_fp);
++
++	{
++		static int64_t max = -1;
++		if (max < 0) {
++			const char *e = getenv("GXEMUL_R3KTRACE_MAX");
++			max = e != NULL ? atoll(e) : 0;
++		}
++		if (max > 0 && (int64_t) r3k_n >= max) {
++			fflush(r3k_fp);
++			printf("STOP after %lld steps pc=%08x\n",
++			    (long long) r3k_n, (uint32_t) cpu->pc);
++			exit(4);
++		}
++	}
++}
++
++/*  Called by the r3ktest machine's TOHOST register:  */
++void r3ktrace_finish(struct cpu *cpu, uint32_t v)
++{
++	if (r3k_fp != NULL)
++		fflush(r3k_fp);
++	if (v == 1)
++		printf("PASS (%llu instrs)\n", (unsigned long long) cpu->ninstrs);
++	else
++		printf("FAIL code=%u (%llu instrs) pc=%08x\n", v >> 1,
++		    (unsigned long long) cpu->ninstrs, (uint32_t) cpu->pc);
++	fflush(stdout);
++	exit(v == 1 ? 0 : 1);
++}
+diff --git a/src/cpus/cpu_mips_instr.c b/src/cpus/cpu_mips_instr.c
+index 1248f80..1904f88 100644
+--- a/src/cpus/cpu_mips_instr.c
++++ b/src/cpus/cpu_mips_instr.c
+@@ -1410,10 +1410,13 @@ X(div)
+ {
+ 	int32_t a = reg(ic->arg[0]), b = reg(ic->arg[1]);
+ 	int32_t res, rem;
++	/*  R3000 (as measured on the PlayStation's R3000A): x/0 gives
++	    lo = (x < 0 ? 1 : -1), hi = x; 0x80000000/-1 gives lo =
++	    0x80000000, hi = 0.  */
+ 	if (b == 0)
+-		res = 0, rem = a;
++		res = a < 0 ? 1 : -1, rem = a;
+ 	else if (a == (int32_t)0x80000000U && b == -1)
+-		res = 0, rem = 0;
++		res = a, rem = 0;
+ 	else
+ 		res = a / b, rem = a - b*res;
+ 	cpu->cd.mips.lo = (int32_t)res;
+@@ -1424,7 +1427,7 @@ X(divu)
+ 	uint32_t a = reg(ic->arg[0]), b = reg(ic->arg[1]);
+ 	uint32_t res, rem;
+ 	if (b == 0)
+-		res = 0, rem = a;
++		res = 0xffffffffU, rem = a;
+ 	else
+ 		res = a / b, rem = a - b*res;
+ 	cpu->cd.mips.lo = (int32_t)res;
+@@ -1994,6 +1997,8 @@ X(cfc0)
+ }
+ X(mfc0)
+ {
++	if (!cop0_availability_check(cpu, ic))
++		return;
+ 	int rd = ic->arg[1] & 31, select = ic->arg[1] >> 5;
+ 	uint64_t tmp;
+ 	cpu->pc &= ~((MIPS_IC_ENTRIES_PER_PAGE-1)<<MIPS_INSTR_ALIGNMENT_SHIFT);
+@@ -2004,6 +2009,8 @@ X(mfc0)
+ }
+ X(mfc0_select0)
+ {
++	if (!cop0_availability_check(cpu, ic))
++		return;
+ 	/*  Fast int32_t read, with no side effects:  */
+ 	int rd = ic->arg[1] & 31;
+ #if 0
+@@ -2016,6 +2023,8 @@ X(mfc0_select0)
+ }
+ X(mtc0)
+ {
++	if (!cop0_availability_check(cpu, ic))
++		return;
+ 	int rd = ic->arg[1] & 31, select = ic->arg[1] >> 5;
+ 	uint64_t tmp = (int32_t) reg(ic->arg[0]);
+ 
+@@ -2323,9 +2332,9 @@ X(rfe)
+ 	if (!cop0_availability_check(cpu, ic))
+ 		return;
+ 
+-	/*  Just rotate the interrupt/user bits:  */
++	/*  Pop the KU/IE stack; KUo/IEo keep their values (R3000):  */
+ 	cpu->cd.mips.coproc[0]->reg[COP0_STATUS] =
+-	    (cpu->cd.mips.coproc[0]->reg[COP0_STATUS] & ~0x3f) |
++	    (cpu->cd.mips.coproc[0]->reg[COP0_STATUS] & ~0x0f) |
+ 	    ((cpu->cd.mips.coproc[0]->reg[COP0_STATUS] & 0x3c) >> 2);
+ 
+ 	/*
+@@ -3769,6 +3778,12 @@ X(to_be_translated)
+ 		if (!cpu->memory_rw(cpu, cpu->mem, addr, ib,
+ 		    sizeof(ib), MEM_READ, CACHE_INSTRUCTION)) {
+ 			debugmsg(SUBSYS_CPU, "cpu", VERBOSITY_DEBUG, "to_be_translated(): read failed: TODO\n");
++			/*  An instruction bus error has been taken; the
++			    pc is at the exception vector now.  */
++			if (!cpu->translation_readahead) {
++				ic->f = TO_BE_TRANSLATED;
++				return;
++			}
+ 			goto bad;
+ 		}
+ 	}
+diff --git a/src/devices/dev_asc.c b/src/devices/dev_asc.c
+index d29c073..4843e78 100644
+--- a/src/devices/dev_asc.c
++++ b/src/devices/dev_asc.c
+@@ -62,6 +62,7 @@
+ #include <time.h>
+ #include <string.h>
+ 
++#include "emul.h"
+ #include "cpu.h"
+ #include "devices.h"
+ #include "diskimage.h"
+@@ -188,11 +189,7 @@ static int dev_asc_select(struct cpu *cpu, struct asc_data *d, int from_id,
+ 
+ static int64_t host_usec(void)
+ {
+-	struct timeval tv;
+-
+-	/*  (Not clock_gettime(), which on Windows needs winpthread.)  */
+-	gettimeofday(&tv, NULL);
+-	return (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
++	return emul_time_usec();
+ }
+ 
+ /*  Timeout = NCR_TIMEOUT * 8192 * CCF clock periods (CCF 0 means 8).  */
+diff --git a/src/devices/dev_mc146818.c b/src/devices/dev_mc146818.c
+index c0f2a2a..5637a38 100644
+--- a/src/devices/dev_mc146818.c
++++ b/src/devices/dev_mc146818.c
+@@ -43,6 +43,7 @@
+ #include <sys/time.h>
+ #include <time.h>
+ 
++#include "emul.h"
+ #include "cpu.h"
+ #include "devices.h"
+ #include "machine.h"
+@@ -160,10 +161,7 @@ struct mc_data {
+  */
+ static double host_seconds(void)
+ {
+-	struct timeval tv;
+-
+-	gettimeofday(&tv, NULL);
+-	return tv.tv_sec + tv.tv_usec * 0.000001;
++	return emul_time_usec() * 0.000001;
+ }
+ 
+ static void periodic_catch_up(struct mc_data *d)
+@@ -216,7 +214,7 @@ static void mc146818_set_guest_time(struct mc_data *d)
+ 	tm.tm_year = year < 70? year + 100 : year;
+ 
+ 	d->guest_base = timegm(&tm);
+-	d->host_base = time(NULL);
++	d->host_base = (time_t) (emul_time_usec() / 1000000);
+ 	d->guest_dow = r[MC_DOW] >= 1 && r[MC_DOW] <= 7? r[MC_DOW] : 1;
+ 	d->guest_time_set = 1;
+ 	d->last_update = d->host_base;
+@@ -393,7 +391,7 @@ DEVICE_TICK(mc146818)
+ {
+ 	struct mc_data *d = (struct mc_data *) extra;
+ 	int pti;
+-	time_t now = time(NULL);
++	time_t now = (time_t) (emul_time_usec() / 1000000);
+ 
+ 	periodic_catch_up(d);
+ 	pti = d->pending_timer_interrupts;
+@@ -503,7 +501,7 @@ static void mc146818_update_time(struct mc_data *d)
+ 	if (d->guest_time_set) {
+ 		int days;
+ 
+-		timet = d->guest_base + (time(NULL) - d->host_base);
++		timet = d->guest_base + ((time_t) (emul_time_usec() / 1000000) - d->host_base);
+ 		tmp = gmtime(&timet);
+ 		days = timet / 86400 - d->guest_base / 86400;
+ 
+@@ -523,7 +521,7 @@ static void mc146818_update_time(struct mc_data *d)
+ 		return;
+ 	}
+ 
+-	timet = time(NULL);
++	timet = (time_t) (emul_time_usec() / 1000000);
+ 	tmp = gmtime(&timet);
+ 
+ 	d->reg[4 * MC_SEC]   = tmp->tm_sec;
+@@ -737,7 +735,7 @@ DEVICE_ACCESS(mc146818)
+ 	 *  made Sprite's clock stand still between them.)
+ 	 */
+ 	if (relative_addr == MC_REGA*4 || relative_addr == MC_REGC*4) {
+-		timet = time(NULL);
++		timet = (time_t) (emul_time_usec() / 1000000);
+ 		tmp = gmtime(&timet);
+ 		if (tmp->tm_sec != d->previous_second) {
+ 			d->n_seconds_elapsed ++;
+@@ -775,7 +773,7 @@ DEVICE_ACCESS(mc146818)
+ 		    MC_NVRAM_SIZE) * 4 &&
+ 		    d->reg[relative_addr] != data[0]) {
+ 			d->nvram_dirty = true;
+-			d->nvram_changed = time(NULL);
++			d->nvram_changed = (time_t) (emul_time_usec() / 1000000);
+ 		}
+ 
+ 		switch (relative_addr) {
+diff --git a/src/include/cpu_mips.h b/src/include/cpu_mips.h
+index ddf4e1c..b287d37 100644
+--- a/src/include/cpu_mips.h
++++ b/src/include/cpu_mips.h
+@@ -321,6 +321,7 @@ struct mips_cpu {
+ /*  cpu_mips.c:  */
+ void mips_cpu_interrupt_assert(struct interrupt *interrupt);
+ void mips_cpu_interrupt_deassert(struct interrupt *interrupt);
++void r3ktrace_step(struct cpu *cpu, int after);
+ int mips_cpu_instruction_has_delayslot(struct cpu *cpu, unsigned char *ib);
+ void mips_cpu_tlbdump(struct cpu* cpu, int rawflag);
+ void mips_cpu_register_match(struct machine *m, char *name, 
+diff --git a/src/include/emul.h b/src/include/emul.h
+index 0cfe858..e1e65e3 100644
+--- a/src/include/emul.h
++++ b/src/include/emul.h
+@@ -65,6 +65,8 @@ bool emul_simple_init(struct emul *emul, char* tap_devname);
+ void emul_run(struct emul *emul);
+ struct machine;
+ void emul_idle_realtime(struct machine *m);
++int64_t emul_time_usec(void);
++extern struct cpu *emul_icount_cpu;
+ 
+ 
+ #endif	/*  EMUL_H  */
+diff --git a/src/include/machine.h b/src/include/machine.h
+index 8bd2024..80aaf50 100644
+--- a/src/include/machine.h
++++ b/src/include/machine.h
+@@ -277,6 +277,7 @@ struct machine {
+ #define	MACHINE_EVBMIPS		1008
+ #define	MACHINE_ALGOR		1009
+ #define	MACHINE_VOCORE		1010
++#define	MACHINE_R3KTEST		1011
+ 
+ /*  PPC:  */
+ #define	MACHINE_BAREPPC		2000
+diff --git a/src/machines/machine_test.c b/src/machines/machine_test.c
+index f5c5775..e906ebe 100644
+--- a/src/machines/machine_test.c
++++ b/src/machines/machine_test.c
+@@ -566,3 +566,113 @@ MACHINE_REGISTER(testsh)
+ 
+ 
+ 
++
++
++/*
++ *  r3ktest: bare-metal little-endian R3000A + R3010 for CPU conformance
++ *  tests.  Physical map (shared with the r3kiss reference model and the
++ *  Verilator testbench):
++ *
++ *	0x00000000	RAM (-M)
++ *	0x1f800000	1 MB bus-error window (reads and fetches fail)
++ *	0x1fc00000	256 KB boot ROM (RAM-backed so the ELF loader can fill it)
++ *	0x1ff00000	test device: +0 TOHOST (1 = pass, code<<1|1 = fail),
++ *			+4 PUTC, +8 IRQSET, +0xc IRQCLR (Int0..5 = IP2..IP7)
++ */
++
++#include "interrupt.h"
++
++struct r3ktest_data {
++	struct interrupt irq[6];
++	int lines;
++};
++
++DEVICE_ACCESS(r3ktest_berr)
++{
++	return writeflag == MEM_WRITE ? 1 : 0;	/*  read: bus error  */
++}
++
++DEVICE_ACCESS(r3ktest_tdev)
++{
++	struct r3ktest_data *d = (struct r3ktest_data *) extra;
++	uint32_t v = 0;
++	size_t i;
++	int j;
++
++	if (writeflag == MEM_READ) {
++		v = relative_addr == 8 ? (uint32_t) d->lines : 0;
++		for (i = 0; i < len; i++)
++			data[i] = v >> (8 * i);
++		return 1;
++	}
++	for (i = 0; i < len; i++)
++		v |= (uint32_t) data[i] << (8 * i);
++	switch (relative_addr) {
++	case 0: {
++		extern void r3ktrace_finish(struct cpu *, uint32_t);
++		r3ktrace_finish(cpu, v);
++		break;
++	}
++	case 4:
++		putchar(v & 0xff);
++		fflush(stdout);
++		break;
++	case 8:
++	case 12:
++		if (relative_addr == 8)
++			d->lines |= v & 0x3f;
++		else
++			d->lines &= ~v;
++		for (j = 0; j < 6; j++) {
++			if (d->lines & (1 << j))
++				INTERRUPT_ASSERT(d->irq[j]);
++			else
++				INTERRUPT_DEASSERT(d->irq[j]);
++		}
++		break;
++	}
++	return 1;
++}
++
++MACHINE_SETUP(r3ktest)
++{
++	struct r3ktest_data *d;
++	char tmpstr[300];
++	int j;
++
++	machine->machine_name = strdup("R3000A conformance test machine");
++	cpu->byte_order = EMUL_LITTLE_ENDIAN;
++
++	CHECK_ALLOCATION(d = (struct r3ktest_data *) malloc(sizeof(*d)));
++	memset(d, 0, sizeof(*d));
++	for (j = 0; j < 6; j++) {
++		snprintf(tmpstr, sizeof(tmpstr), "%s.cpu[%i].%i",
++		    machine->path, machine->bootstrap_cpu, j + 2);
++		INTERRUPT_CONNECT(tmpstr, d->irq[j]);
++	}
++
++	dev_ram_init(machine, 0x1fc00000, 0x40000, DEV_RAM_RAM, 0, "bootrom");
++	memory_device_register(machine->memory, "r3ktest_berr", 0x1f800000,
++	    0x100000, dev_r3ktest_berr_access, d, DM_DEFAULT, NULL);
++	memory_device_register(machine->memory, "r3ktest_tdev", 0x1ff00000,
++	    0x10, dev_r3ktest_tdev_access, d, DM_DEFAULT, NULL);
++}
++
++MACHINE_DEFAULT_CPU(r3ktest)
++{
++	machine->cpu_name = strdup("R3000A");
++}
++
++MACHINE_DEFAULT_RAM(r3ktest)
++{
++	machine->physical_ram_in_mb = 16;
++}
++
++MACHINE_REGISTER(r3ktest)
++{
++	MR_DEFAULT(r3ktest, "R3000A conformance test machine",
++	    MACHINE_R3KTEST);
++
++	machine_entry_add_alias(me, "r3ktest");
++	me->set_default_ram = machine_default_ram_r3ktest;
++}
