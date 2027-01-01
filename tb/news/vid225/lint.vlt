@@ -1,0 +1,4 @@
+`verilator_config
+lint_off -rule DECLFILENAME
+lint_off -rule PINCONNECTEMPTY -file "*vid225_test.sv" -match "*pal_*"
+lint_off -rule PINCONNECTEMPTY -file "*vid225_test.sv" -match "*alt_pix*"
